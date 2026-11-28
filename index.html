@@ -24,7 +24,7 @@ h1 button{font-size:14px;padding:5px 12px;margin-left:10px}
 .dot.unknown{background:#e2574c}
 .dot.cur{outline:2px solid var(--acc);outline-offset:1px}
 main{max-width:900px;margin:0 auto;padding:16px 16px 40px}
-.card3d{perspective:1400px;cursor:pointer}
+.card3d{perspective:1400px;cursor:default}
 .inner{position:relative;min-height:540px;transform-style:preserve-3d;transition:transform .55s}
 .card3d.flipped .inner{transform:rotateY(180deg)}
 .face{position:absolute;inset:0;background:var(--card);border-radius:18px;
@@ -36,8 +36,12 @@ main{max-width:900px;margin:0 auto;padding:16px 16px 40px}
 .badge{background:var(--acc2);color:var(--acc);font-weight:600;font-size:13px;padding:3px 10px;border-radius:20px}
 h2{font-size:19px;line-height:1.35;margin:0 0 14px}
 ol.opts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.opts li{display:flex;gap:10px;align-items:flex-start;background:#f6f8fc;
-  border:1.5px solid #e4e9f2;border-radius:10px;padding:8px 12px;font-size:14.5px}
+.opts li{display:flex;gap:10px;align-items:flex-start;border-radius:10px;font-size:14.5px}
+.back .opts li{background:#f6f8fc;border:1.5px solid #e4e9f2;padding:8px 12px}
+.opt{width:100%;font:inherit;text-align:left;display:flex;gap:10px;align-items:flex-start;background:#f6f8fc;border:1.5px solid #e4e9f2;border-radius:10px;padding:8px 12px;font-size:14.5px;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover{border-color:var(--acc)}
+.opt.sel{border-color:var(--acc);background:var(--acc2)}
+.opt.sel .lt{background:var(--acc);color:#fff}
 .lt{flex:0 0 auto;width:23px;height:23px;border-radius:7px;background:#e4e9f2;
   display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#42506b;margin-top:1px}
 li.good{background:var(--okbg);border-color:var(--ok)}
@@ -59,6 +63,15 @@ button:hover{border-color:var(--acc);color:var(--acc)}
 #dont{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:600}
 #dont:hover{color:#8f2f21}
 .hint{text-align:center;color:var(--mut);font-size:13px;margin-top:10px}
+.skiprow{margin-top:12px;text-align:center}
+.skip{font-size:13px;color:var(--mut);border:none;background:none;text-decoration:underline;cursor:pointer;padding:4px 8px}
+.skip:hover{color:var(--bad)}
+.back .opts li.sel{outline:2.5px solid #f59e0b;outline-offset:-2px}
+.result{margin-bottom:12px;border-radius:10px;padding:10px 14px;font-size:14.5px}
+.result.ok{background:var(--okbg);color:var(--ok);border:1.5px solid var(--ok)}
+.result.mid{background:#fff8e6;color:#8a5b00;border:1.5px solid #f2ddb0}
+.result.no{background:var(--badbg);color:var(--bad);border:1.5px solid var(--bad)}
+button:disabled{opacity:.5;cursor:not-allowed;pointer-events:none}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
   background:#222c3d;color:#fff;padding:10px 18px;border-radius:12px;opacity:0;
   pointer-events:none;transition:.3s;font-size:14px;z-index:9}
@@ -82,7 +95,7 @@ button:hover{border-color:var(--acc);color:var(--acc)}
   .pcard{border:2px dashed #98a4b5;border-radius:14px;padding:20px 22px;
     margin:16px auto;width:88%;page-break-inside:avoid;background:#fff}
   .pcard h3{font-size:16px;margin:10px 0 12px;line-height:1.35}
-  .pcard .opts li{padding:6px 10px;font-size:13px}
+  .pcard .opts li{background:#f6f8fc;border:1.5px solid #e4e9f2;padding:6px 10px;font-size:13px}
   .pcard .opts li .lt{width:20px;height:20px;font-size:11px}
   .pcard .why,.pcard .theory{padding:9px 12px;font-size:12.5px;margin-top:10px}
   .pcard .note{font-size:12px;padding:8px 12px}
@@ -118,7 +131,7 @@ button:hover{border-color:var(--acc);color:var(--acc)}
     <button id="dont">Повторить ✗</button>
     <button id="reviewBtn">Повторить ошибки</button>
   </div>
-  <p class="hint">Пробел — перевернуть · ← → — листать · K — знаю · R — повторить ошибки · T — шпаргалка</p>
+  <p class="hint">Клик по вариантам (или клавиши A–H) — выбрать ответ · «Показать ответ» / пробел — перевернуть · ← → — листать · K — знаю · R — повторить ошибки · T — шпаргалка</p>
 </main>
 <section id="cheats" hidden>
   <p class="lead">Сначала почитай теорию по темам (в порядке от простого к сложному), а потом проверяй себя на карточках. Та же теория есть на обороте каждой карточки.</p>
@@ -133,6 +146,8 @@ const N = CARDS.length;
 let order = Array.from({length:N},(_,i)=>i);
 let pos = 0;
 let flipped = false;
+let chosen = new Set();
+let resultInfo = null;
 const known = new Set();
 const unknown = new Set();
 const L = "ABCDEFGH";
@@ -141,7 +156,26 @@ const $ = id => document.getElementById(id);
 const card = $("card"), front = $("front"), back = $("back");
 
 function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function plural(n){return n===1 ? "вариант" : "вариантов";}
+function plural(n){ const d=n%10, h=n%100; if(d===1 && h!==11) return "вариант"; if(d>=2 && d<=4 && (h<10||h>=20)) return "варианта"; return "вариантов"; }
+
+function computeResult(c){
+  const wrong = [...chosen].filter(k=>!c.c.includes(k));
+  const missed = c.c.filter(k=>!chosen.has(k));
+  return {perfect: wrong.length===0 && missed.length===0, wrong, missed};
+}
+function resultHtml(r, c){
+  if(r.perfect) return `<div class="result ok">🎉 Верно! Все ${c.n} ${plural(c.n)} выбраны правильно.</div>`;
+  if(r.wrong.length===0)
+    return `<div class="result mid">Почти! Выбрано правильно, но не хватает: ${r.missed.map(k=>L[k]).join(", ")}</div>`;
+  return `<div class="result no">Не совсем. Правильные: ${c.c.map(k=>L[k]).join(", ")}` +
+    (r.missed.length?` · пропущено: ${r.missed.map(k=>L[k]).join(", ")}`:"") +
+    (r.wrong.length?` · лишнее: ${r.wrong.map(k=>L[k]).join(", ")}`:"") + `</div>`;
+}
+function updateFlipBtn(){
+  const b = $("flipBtn");
+  if(flipped){ b.disabled = false; b.textContent = "Скрыть ответ"; }
+  else { b.disabled = chosen.size===0; b.textContent = chosen.size===0 ? "Сначала выбери варианты…" : "Показать ответ"; }
+}
 
 function render(){
   const i = order[pos];
@@ -149,17 +183,19 @@ function render(){
   const top = `<div class="top"><span class="num">${pos+1} / ${order.length}</span>` +
     `<span class="badge">верно: ${c.n} ${plural(c.n)}</span></div>`;
   front.innerHTML = top + `<h2>${esc(c.q)}</h2><ol class="opts">` +
-    c.o.map((o,k)=>`<li><span class="lt">${L[k]}</span>${esc(o)}</li>`).join("") + `</ol>`;
-  back.innerHTML = top + `<h2>${esc(c.q)}</h2><ol class="opts">` +
+    c.o.map((o,k)=>`<li><button class="opt${chosen.has(k)?" sel":""}" data-k="${k}"><span class="lt">${L[k]}</span>${esc(o)}</button></li>`).join("") +
+    `</ol><div class="skiprow"><button class="skip" id="skipBtn">не знаю — просто покажи ответ</button></div>`;
+  back.innerHTML = top + (resultInfo?resultHtml(resultInfo,c):"") + `<h2>${esc(c.q)}</h2><ol class="opts">` +
     c.o.map((o,k)=>{
       const ok = c.c.includes(k);
-      return `<li class="${ok?"good":"bad"}"><span class="lt">${L[k]}</span>` +
+      return `<li class="${ok?"good":"bad"}${chosen.has(k)?" sel":""}"><span class="lt">${L[k]}</span>` +
         `<span class="mk">${ok?"✓":"✗"}</span>${esc(o)}</li>`;
     }).join("") +
     `</ol><div class="why"><b>Почему именно эти варианты:</b> ${esc(c.w)}</div>` +
     `<div class="theory"><b>📖 Теория (${esc(c.tn)}):</b> ${esc(c.theory)}</div>` +
     (c.note ? `<div class="note">⚠ ${esc(c.note)}</div>` : "");
   card.classList.toggle("flipped", flipped);
+  updateFlipBtn();
   $("posTxt").textContent = `Карточка ${pos+1} из ${order.length}`;
   $("knownTxt").textContent = "Знаю: " + known.size;
   $("unknownTxt").textContent = "Повторить: " + unknown.size;
@@ -173,31 +209,48 @@ function render(){
   }).join("");
 }
 
-function setFlip(v){
-  flipped = v;
-  card.classList.toggle("flipped", flipped);
-  $("flipBtn").textContent = flipped ? "Скрыть ответ" : "Показать ответ";
+function setFlip(v){ flipped = v; card.classList.toggle("flipped", flipped); updateFlipBtn(); }
+function tryFlip(){
+  if(flipped){ setFlip(false); return; }
+  if(chosen.size===0){ toast("Сначала выбери вариант — или нажми «не знаю» под вариантами"); return; }
+  resultInfo = computeResult(CARDS[order[pos]]);
+  setFlip(true);
+  mark(resultInfo.perfect, false);
 }
-function flip(){ setFlip(!flipped); }
-function next(){ pos = (pos+1) % order.length; setFlip(false); render(); }
-function prev(){ pos = (pos-1+order.length) % order.length; setFlip(false); render(); }
+function skipFlip(){
+  if(flipped) return;
+  chosen.clear();
+  resultInfo = {perfect:false, wrong:[], missed:CARDS[order[pos]].c.slice()};
+  setFlip(true);
+  mark(false, false);
+}
+function toggleOpt(k){
+  if(flipped) return;
+  if(chosen.has(k)) chosen.delete(k); else chosen.add(k);
+  const li = front.querySelector(`.opt[data-k="${k}"]`);
+  if(li) li.classList.toggle("sel", chosen.has(k));
+  updateFlipBtn();
+}
+function resetCard(){ chosen.clear(); resultInfo=null; setFlip(false); }
+function next(){ pos = (pos+1) % order.length; resetCard(); render(); }
+function prev(){ pos = (pos-1+order.length) % order.length; resetCard(); render(); }
 function shuffle(){
   for(let i=order.length-1;i>0;i--){
     const j = Math.floor(Math.random()*(i+1));
     [order[i],order[j]] = [order[j],order[i]];
   }
-  pos = 0; setFlip(false); render();
+  pos = 0; resetCard(); render();
 }
-function mark(k){
+function mark(k, advance){
   const i = order[pos];
   if(k){ known.add(i); unknown.delete(i); }
   else { unknown.add(i); known.delete(i); }
-  next();
+  if(advance) next(); else render();
 }
 function review(){
   const un = order.filter(i=>unknown.has(i));
   if(!un.length){ toast("Отлично! Карточек для повторения нет 🎉"); return; }
-  order = un; pos = 0; setFlip(false); render();
+  order = un; pos = 0; resetCard(); render();
   toast("Повтор: " + order.length + " " + (order.length===1?"карточка":"карточек") + " с ошибками");
 }
 function toast(msg){
@@ -217,22 +270,29 @@ function toggleSheet(){
 
 $("prevBtn").addEventListener("click", prev);
 $("nextBtn").addEventListener("click", next);
-$("flipBtn").addEventListener("click", flip);
+$("flipBtn").addEventListener("click", tryFlip);
 $("shuffleBtn").addEventListener("click", shuffle);
 $("know").addEventListener("click", ()=>mark(true));
 $("dont").addEventListener("click", ()=>mark(false));
 $("reviewBtn").addEventListener("click", review);
 $("sheetBtn").addEventListener("click", toggleSheet);
-card.addEventListener("click", flip);
+front.addEventListener("click", e=>{
+  if(e.target.closest("#skipBtn")){ skipFlip(); return; }
+  const b = e.target.closest("button.opt");
+  if(b) toggleOpt(+b.dataset.k);
+});
 
 document.addEventListener("keydown", e=>{
   const onBtn = document.activeElement && document.activeElement.tagName === "BUTTON";
-  if(e.code === "Space" || e.code === "Enter"){ if(onBtn) return; e.preventDefault(); flip(); }
+  const code = e.code || "";
+  if(e.code === "Space" || e.code === "Enter"){ if(onBtn) return; e.preventDefault(); tryFlip(); }
   else if(e.key === "ArrowRight"){ next(); }
   else if(e.key === "ArrowLeft"){ prev(); }
-  else if(e.key.toLowerCase() === "k"){ mark(true); }
-  else if(e.key.toLowerCase() === "r"){ review(); }
-  else if(e.key.toLowerCase() === "t"){ toggleSheet(); }
+  else if(!flipped && /^Key[A-H]$/i.test(code)){ toggleOpt(code[3].toUpperCase().charCodeAt(0) - 65); }
+  else if(!flipped && /^Digit[1-8]$/.test(code)){ toggleOpt(+code[5]-1); }
+  else if(/^KeyK$/i.test(code)){ mark(true); }
+  else if(/^KeyR$/i.test(code)){ review(); }
+  else if(/^KeyT$/i.test(code)){ toggleSheet(); }
 });
 
 render();
